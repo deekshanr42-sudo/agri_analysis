@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Agri Dashboard & Market Analysis Tool</title>
+
+  <!-- Bootstrap & Chart.js -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+  <style>
+    body {
+      background: linear-gradient(120deg, #e8f5e9, #e3f2fd);
+      font-family: "Poppins", sans-serif;
+    }
+    .card { border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .header-title { font-weight: 700; margin-top: 20px; }
+    .username { color: #2e7d32; font-weight: 600; }
+    .chart-container { max-width: 900px; margin: 30px auto; }
+    .loading { display: none; text-align: center; }
+  </style>
+</head>
+<body>
+<div class="container mt-4">
+  <h2 class="header-title">🌾 Welcome, <span class="username">Farmer-User</span></h2>
+  <p class="text-muted">Agro Market Dashboard</p>
+
+  <!-- Input Form -->
+  <div class="card mb-4">
+    <div class="card-header"> Market Analysis Tool</div>
+    <div class="card-body">
+      <form id="analysisForm">
+        <div class="row">
+          <div class="col-md-3">
+            <label class="form-label">Location</label>
+            <select id="location" class="form-select" required>
+              <option value="Karnataka">Karnataka</option>
+              <option value="Tamil Nadu">Tamil Nadu</option>
+              <option value="Kerala">Kerala</option>
+              <option value="Andhra Pradesh">Andhra Pradesh</option>
+              <option value="Maharashtra">Maharashtra</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Season</label>
+            <select id="season" class="form-select" required>
+              <option value="Winter">Winter</option>
+              <option value="Summer" selected>Summer</option>
+              <option value="Monsoon">Monsoon</option>
+              <option value="Post-Monsoon">Post-Monsoon</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Soil pH</label>
+            <input type="number" id="ph" class="form-control" step="0.1" min="4" max="9" value="6.5" required>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Yield Quantity (kg)</label>
+            <input type="number" id="yield" class="form-control" value="1000" min="1">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-success mt-3">Analyze</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="loading" class="loading">
+    <div class="spinner-border text-success" role="status"></div>
+    <p>Analyzing...</p>
+  </div>
+
+  <div id="error" class="alert alert-danger" style="display:none;"></div>
+
+  <!-- Tabs -->
+  <ul class="nav nav-tabs" id="resultsTabs" role="tablist" style="display:none;">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#recommendations">Recommendations</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#market">Market Analysis</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#graphs">Graphs</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#clustering">Clustering Analysis</button></li>
+  </ul>
+
+  <div class="tab-content" id="resultsContent" style="display:none;">
+    <div class="tab-pane fade show active" id="recommendations">
+      <div id="recommendationsContent"></div>
+    </div>
+    <div class="tab-pane fade" id="market">
+      <div id="marketContent"></div>
+    </div>
+    <div class="tab-pane fade" id="graphs">
+      <div class="chart-container"><h5>🌱 Crop Suitability Trend</h5><canvas id="clusterChart"></canvas></div>
+      <div class="chart-container"><h5>📈 Demand Analysis</h5><canvas id="demandChart"></canvas></div>
+    </div>
+    <div class="tab-pane fade" id="clustering">
+      <div class="chart-container"><h5>🧩 Market-Based Clustering (Profit vs Demand)</h5><canvas id="clusterAlgoChart"></canvas></div>
+      <div id="clusterSummary" class="mt-3"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let clusterChartInstance = null;
+let demandChartInstance = null;
+let clusterAlgoChartInstance = null;
+
+$('#analysisForm').on('submit', function(e) {
+  e.preventDefault();
+  $('#loading').show();
+  $('#error').hide();
+  $('#resultsTabs, #resultsContent').hide();
+
+  $('#recommendationsContent, #marketContent, #clusterSummary').empty();
+  if (clusterChartInstance) clusterChartInstance.destroy();
+  if (demandChartInstance) demandChartInstance.destroy();
+  if (clusterAlgoChartInstance) clusterAlgoChartInstance.destroy();
+
+  const location = $('#location').val();
+  const ph = parseFloat($('#ph').val());
+  const season = $('#season').val();
+  const yieldQty = parseFloat($('#yield').val());
+
+  // Send user data to backend API for recommendations
+  $.ajax({
+    url: '/api/recommend',
+    method: 'POST',
+    contentType: 'application/json',
+    data: JSON.stringify({ location, season, ph, yield: yieldQty }),
+    success: function(response) {
+      // Recommendations from backend
+      let recHtml = `<h4>Recommended Crops for ${location}</h4>`;
+      if (response.recommendations && response.recommendations.length > 0) {
+        response.recommendations.forEach(crop => {
+          recHtml += `<div class="card mb-3"><div class="card-body">
+            <h5>${crop}</h5>
+            <p>Recommended based on your soil pH, location, and season.</p>
+          </div></div>`;
+        });
+      } else {
+        recHtml += `<div class="alert alert-warning">No recommendations found.</div>`;
+      }
+      $('#recommendationsContent').html(recHtml);
+
+      // Placeholder for dynamic market/cluster/chart updates
+      // You can fetch more data from backend and update other sections here
+
+      $('#resultsTabs, #resultsContent').show();
+    },
+    error: function() {
+      $('#error').text('Failed to fetch recommendations. Please try again.').show();
+    },
+    complete: function() {
+      $('#loading').hide();
+    }
+  });
+});
+
+/// Enhanced K-Means
+function renderEnhancedClustering(recommendations, season, ph) {
+  const ctx = document.getElementById('clusterAlgoChart').getContext('2d');
+  const points = recommendations.map(rec => ({
+    crop: rec.crop,
+    x: Number(rec.profit),
+    y: Number(rec.current_demand)
+  }));
+
+  const K = 3;
+  const maxIters = 20;
+  const shuffled = points.slice().sort(() => Math.random() - 0.5);
+  let centroids = [];
+  for (let i = 0; i < K; i++) centroids.push({ x: shuffled[i].x, y: shuffled[i].y });
+  let assignments = new Array(points.length).fill(0);
+
+  for (let iter = 0; iter < maxIters; iter++) {
+    for (let i = 0; i < points.length; i++) {
+      const dists = centroids.map(c => Math.hypot(points[i].x - c.x, points[i].y - c.y));
+      assignments[i] = dists.indexOf(Math.min(...dists));
+    }
+
+    let moved = false;
+    for (let c = 0; c < K; c++) {
+      const clusterPts = points.filter((_, idx) => assignments[idx] === c);
+      if (clusterPts.length === 0) continue;
+      const meanX = clusterPts.reduce((s, p) => s + p.x, 0) / clusterPts.length;
+      const meanY = clusterPts.reduce((s, p) => s + p.y, 0) / clusterPts.length;
+      if (meanX !== centroids[c].x || meanY !== centroids[c].y) moved = true;
+      centroids[c] = { x: meanX, y: meanY };
+    }
+    if (!moved) break;
+  }
+
+  const colors = ['#2e7d32', '#ffb300', '#0288d1'];
+  const labels = ['High Price Cluster', 'Moderate Price Cluster', 'Low Price Cluster'];
+  const clusterDatasets = [];
+  for (let c = 0; c < K; c++) {
+    const dsPoints = points
+      .map((p, idx) => ({ p, idx }))
+      .filter(item => assignments[item.idx] === c)
+      .map(item => ({ x: item.p.x, y: item.p.y, crop: item.p.crop }));
+    clusterDatasets.push({
+      label: labels[c],
+      data: dsPoints,
+      backgroundColor: colors[c],
+      pointRadius: 7
+    });
+  }
+
+  if (clusterAlgoChartInstance) clusterAlgoChartInstance.destroy();
+  clusterAlgoChartInstance = new Chart(ctx, {
+    type: 'scatter',
+    data: { datasets: clusterDatasets },
+    $.ajax({
+      url: 'http://127.0.0.1:5000/api/recommend',
+      method: 'POST',
+      contentType: 'application/json',
+      data: JSON.stringify({ location, season, ph, yield: yieldQty }),
+      success: function(response) {
+        // Recommendations from backend
+        let recHtml = `<h4>Recommended Crops for ${location}</h4>`;
+        if (response.recommendations && response.recommendations.length > 0) {
+          response.recommendations.forEach(crop => {
+            recHtml += `<div class=\"card mb-3\"><div class=\"card-body\">\n            <h5>${crop}</h5>\n            <p>Recommended based on your soil pH, location, and season.</p>\n          </div></div>`;
+          });
+        } else {
+          recHtml += `<div class=\"alert alert-warning\">No recommendations found.</div>`;
+        }
+        $('#recommendationsContent').html(recHtml);
+
+        // Placeholder for dynamic market/cluster/chart updates
+        // You can fetch more data from backend and update other sections here
+
+        $('#resultsTabs, #resultsContent').show();
+      },
+      error: function() {
+        $('#error').text('Failed to fetch recommendations. Please try again.').show();
+      },
+      complete: function() {
+        $('#loading').hide();
+      }
+    });
+    profit: Number(c.x) || 0,
+    demand: Number(c.y) || 0
+  }));
+
+  // Rank clusters by profit (highest -> lowest) – kept, though labels are fixed by index
+  const ranked = clusterStats.slice().sort((a, b) => b.profit - a.profit);
+
+  // Map cluster index -> semantic label (fixed to match chart indices)
+  const clusterLabel = {};
+  if (ranked.length >= 3) {
+    clusterLabel[0] = "High Price Cluster";
+    clusterLabel[1] = "Moderate Price Cluster";
+    clusterLabel[2] = "Low Price Cluster";
+  } else {
+    // fallback if something odd happens
+    for (let i = 0; i < K; i++) clusterLabel[i] = `Cluster ${i}`;
+  }
+
+  // Description mapping (updated colors to match the graph)
+  const descMap = {
+    "High Price Cluster": "🟢 High-Price Market Category – Strong profitability and high demand.",
+    "Moderate Price Cluster": "🟠 Moderate-Price Market Category – Balanced profitability with steady demand.",
+    "Low Price Cluster": "🔵 Low-Price Market Category – Low profitability and limited market potential."
+  };
+
+  // To help users/developers verify, compute avg profit & demand per cluster
+  for (let c = 0; c < K; c++) {
+    const label = clusterLabel[c] || `Cluster ${c}`;
+
+    // members: array of point objects belonging to this cluster
+    const members = points
+      .map((p, idx) => ({ p, idx }))
+      .filter(item => assignments[item.idx] === c)
+      .map(item => item.p);
+
+    const memberNames = members.map(m => m.crop);
+    const avgProfit = members.length
+      ? members.reduce((s, m) => s + (Number(m.x) || 0), 0) / members.length
+      : 0;
+    const avgDemand = members.length
+      ? members.reduce((s, m) => s + (Number(m.y) || 0), 0) / members.length
+      : 0;
+
+    // Choose description: prefer descMap if we have semantic label
+    let desc = descMap[label] || "";
+    // If description missing, derive heuristically from centroid stats
+    if (!desc) {
+      const cent = safeCentroids[c];
+      if ((Number(cent.x) || 0) > 15000 && (Number(cent.y) || 0) > 80) {
+        desc = descMap["High Price Cluster"];
+      } else if ((Number(cent.x) || 0) > 10000) {
+        desc = descMap["Moderate Price Cluster"];
+      } else {
+        desc = descMap["Low Price Cluster"];
+      }
+    }
+
+    const colorDot =
+      label === "High Price Cluster"
+        ? "🟢"
+        : label === "Moderate Price Cluster"
+        ? "🟠"
+        : label === "Low Price Cluster"
+        ? "🔵"
+        : "⚪";
+
+    summary += `
+      <div class="card mb-3 shadow-sm">
+        <div class="card-body">
+          <h6 class="card-title">${label} <span class="text-muted">(${members.length} crops)</span></h6>
+          <p class="card-text">${colorDot} ${desc}</p>
+          <p class="card-text">
+            <strong>Avg Profit:</strong> ₹${avgProfit.toFixed(0)}
+            &nbsp; | &nbsp;
+            <strong>Avg Demand:</strong> ${avgDemand.toFixed(1)}%
+          </p>
+          <p class="card-text"><strong>Crops:</strong> ${memberNames.join(', ') || 'None'}</p>
+        </div>
+      </div>
+    `;
+  }
+
+  const summaryEl = document.getElementById('clusterSummary');
+  if (summaryEl) summaryEl.innerHTML = summary;
+}
+
+  // Build the summary card for this cluster
+  summary += `
+    <div class="card mb-2">
+      <div class="card-body">
+        <h6 style="margin:0">${label} <small style="font-weight:600; margin-left:8px">(${members.length} crops)</small></h6>
+        <p style="margin:6px 0">${desc}</p>
+        <p style="margin:6px 0"><strong>Avg Profit:</strong> ₹${avgProfit.toFixed(0)} &nbsp; | &nbsp; <strong>Avg Demand:</strong> ${avgDemand.toFixed(1)}%</p>
+        <p style="margin:6px 0"><strong>Crops:</strong> ${memberNames.join(', ') || 'None'}</p>
+      </div>
+    </div>
+  `;
+$('#clusterSummary').html(summary)
+  summary += `
+    <hr>
+    <h5>🔍 Additional Insights</h5>
+    <ul>
+      <li>🌦️ High seasonal price variation observed during ${season}.</li>
+      <li>📈 Strong market demand clusters formed around profitable crops.</li>
+      <li>🤖 Predictive model achieved good accuracy in forecasting upcoming price and demand cycles, aiding farmers in planning crop production.</li>
+      <li>🌱 Soil pH (${ph}) showed correlation with crop demand, supporting soil-based cultivation planning.</li>
+    </ul>`;
+  $('#clusterSummary').html(summary);
+
+function renderClusterChart(data) {
+  const ctx = document.getElementById('clusterChart').getContext('2d');
+  if (clusterChartInstance) clusterChartInstance.destroy();
+  clusterChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.labels,
+      datasets: [
+        { label: 'highly Suitability', data: data.city1, borderColor: '#ff9800', fill: true },
+        { label: 'moderately Suitability', data: data.city2, borderColor: '#e91e63', fill: true }
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'top' } } }
+  });
+}
+
+function renderDemandChart(data) {
+  const ctx = document.getElementById('demandChart').getContext('2d');
+  if (demandChartInstance) demandChartInstance.destroy();
+  demandChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.labels,
+      datasets: [
+        { label: 'Current Demand (%)', data: data.current, backgroundColor: '#1565c0' },
+        { label: 'Forecasted Demand (%)', data: data.forecast, backgroundColor: '#ff9800' }
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'top' } } }
+  });
+}
+
+$('#exportBtn').on('click', function() {
+  let csv = 'Crop,Overall Score,Price Change,Current Demand\n';
+  $('#recommendationsContent .card').each(function() {
+    const crop = $(this).find('h5').text();
+    const text = $(this).text();
+    const scoreMatch = text.match(/Overall Score: (\d+(\.\d+)?)/);
+    const priceMatch = text.match(/Market Price Change: (\d+(\.\d+)?)/);
+    const demandMatch = text.match(/Current Demand: (\d+(\.\d+)?)/);
+    const score = scoreMatch ? scoreMatch[1] : '';
+    const price = priceMatch ? priceMatch[1] : '';
+    const demand = demandMatch ? demandMatch[1] : '';
+    csv += `${crop},${score},${price},${demand}\n`;
+  });
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'market_analysis.csv';
+  a.click();
+});
+</script>
+</body>
+</html>

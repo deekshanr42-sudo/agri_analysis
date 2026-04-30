@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="C:\Users\chara\OneDrive\Pictures\logo.jpg" type="image/png">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agricultural Product Market Analysis</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(120deg, #e8f5e9, #f1f8e9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+
+    header {
+      background: #45a049;
+      color: white;
+      padding: 15px;
+      text-align: center;
+      width: 100%;
+      margin-bottom: 20px;
+      font-size: 1.5rem;
+      letter-spacing: 1px;
+    }
+
+    figure {
+      background: #ffffff;
+      padding: 15px;
+      text-align: center;
+      border: 1px solid #3ef18b;
+      border-radius: 8px;
+      margin: 15px auto 30px;
+      max-width: 420px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+
+    figure img {
+      width: 100%;
+      max-width: 400px;
+      height: auto;
+      border-radius: 6px;
+    }
+
+    figcaption {
+      font-style: italic;
+      margin-top: 8px;
+      color: #2e7d32;
+      font-weight: 600;
+    }
+
+    .container {
+      background: white;
+      padding: 25px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.15);
+      width: 320px;
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    h2 {
+      margin-top: 0;
+      color: #2e7d32;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    input {
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    button {
+      padding: 10px;
+      background-color: #4CAF50;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 15px;
+    }
+
+    button:hover {
+      background-color: #43a047;
+    }
+
+    .error {
+      color: red;
+      font-size: 14px;
+    }
+
+    .toggle {
+      margin-top: 10px;
+    }
+
+    .toggle a {
+      color: #2e7d32;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .toggle a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    🌾 Agriculture Market Analysis
+  </header>
+
+  <!-- ✅ Agriculture logo image now working -->
+  <figure>
+    <img src="C:\Users\chara\OneDrive\Pictures\farmer.jpg" 
+         alt="Agriculture Logo Image">
+    <figcaption>"Grow Forward, Harvest Smarter"</figcaption>
+  </figure>
+
+  <div class="container">
+    <div id="login-form">
+      <h2>Login</h2>
+      <form id="loginForm">
+        <input type="text" id="loginName" placeholder="Name" required>
+        <input type="password" id="loginPassword" placeholder="Password" required>
+        <div id="loginError" class="error"></div>
+        <button type="submit">Login</button>
+      </form>
+      <div class="toggle">
+        <a href="#" onclick="showRegister()">Don't have an account? Register</a>
+      </div>
+    </div>
+
+    <div id="register-form" style="display: none;">
+      <h2>Register</h2>
+      <form id="registerForm">
+        <input type="email" id="regEmail" placeholder="Email" required>
+        <input type="text" id="regName" placeholder="Name" required>
+        <input type="tel" id="regPhone" placeholder="Phone Number" required>
+        <input type="password" id="regPassword" placeholder="Password" required>
+        <input type="password" id="regConfirmPassword" placeholder="Confirm Password" required>
+        <div id="registerError" class="error"></div>
+        <button type="submit">Register</button>
+      </form>
+      <div class="toggle">
+        <a href="#" onclick="showLogin()">Already have an account? Login</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Retrieve users from localStorage
+    let users = JSON.parse(localStorage.getItem('users')) || [];
+
+    function showRegister() {
+      document.getElementById('login-form').style.display = 'none';
+      document.getElementById('register-form').style.display = 'block';
+    }
+
+    function showLogin() {
+      document.getElementById('register-form').style.display = 'none';
+      document.getElementById('login-form').style.display = 'block';
+    }
+
+    // Register new user
+    document.getElementById('registerForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const email = document.getElementById('regEmail').value;
+      const name = document.getElementById('regName').value;
+      const phone = document.getElementById('regPhone').value;
+      const password = document.getElementById('regPassword').value;
+      const confirmPassword = document.getElementById('regConfirmPassword').value;
+      const errorDiv = document.getElementById('registerError');
+
+      const existingUser = users.find(u => u.email === email || u.name === name);
+      if (existingUser) {
+        errorDiv.textContent = 'User already registered. Please login.';
+        return;
+      }
+      if (password !== confirmPassword) {
+        errorDiv.textContent = 'Passwords do not match!';
+        return;
+      }
+
+      users.push({ email, name, phone, password });
+      localStorage.setItem('users', JSON.stringify(users));
+      errorDiv.textContent = '';
+      alert('Registered successfully! Please login.');
+      showLogin();
+    });
+
+    // Login existing user
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('loginName').value;
+      const password = document.getElementById('loginPassword').value;
+      const errorDiv = document.getElementById('loginError');
+
+      const user = users.find(u => u.name === name && u.password === password);
+      if (user) {
+        errorDiv.textContent = '';
+        alert('Login successful! Redirecting...');
+        // ✅ Redirect to your Agri Dashboard page
+       window.location.href = 'dashboard.html';
+      } else {
+        errorDiv.textContent = 'Invalid name or password.';
+      }
+    });
+  </script>
+</body>
+</html>
